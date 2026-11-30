@@ -7867,6 +7867,7 @@ async function v3Huella(X){const r={};const H=async t=>{const d=await crypto.sub
   const canon=v=>{if(Array.isArray(v))return '['+v.map(canon).join(',')+']';if(v&&typeof v==='object')return '{'+Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>JSON.stringify(k)+':'+canon(v[k])).join(',')+'}';return JSON.stringify(v===undefined?null:v)};
   for(const k of KS){let m={};if(k==='club'||k==='asistencia')m=X[k]||{};else (X[k]||[]).forEach(x=>{if(x&&x.id){const y={...x};delete y.foto;delete y.disp;if(k==='jugadores')V3_SENS_T.forEach(f=>{if(v3Vacio(f,y[f]))delete y[f]});m[x.id]=y}});
     const ids=Object.keys(m).sort();r[k]={n:ids.length,h:await H(ids.map(i=>i+'='+canon(m[i])).join('\n'))}}
+  r.contenidos={n:X.contenidos.length,h:await H(canon(X.contenidos))};
   return r}
 /* arma los datos a partir de documentos (formato 3 si nuevos=true; formato 2 si no) */
 function v3Armar(docs,nuevos){const X={club:{},asistencia:{},contenidos:[]},ord={},sens={},borr=[];KS.forEach(k=>{if(k!=='club'&&k!=='asistencia'){X[k]=[];ord[k]={}}});
@@ -7877,7 +7878,11 @@ function v3Armar(docs,nuevos){const X={club:{},asistencia:{},contenidos:[]},ord=
     Object.entries(data.borr||{}).forEach(([i,b])=>{if(b&&b.v&&!V3_SENS[base])borr.push({k:base,id:i,b})})});
   Object.keys(ord).forEach(k=>X[k].sort((a,b)=>(ord[k][a.id]??1e15)-(ord[k][b.id]??1e15)));
   X.jugadores.forEach(j=>{delete j.disp;Object.assign(j,sens[j.id]||{})});
-  const c=docs.find(d=>d.id===(nuevos?'contenidos.3':'contenidos'));if(c&&c.data().v)try{X.contenidos=JSON.parse(c.data().v)}catch(e){}
+  const idContenidos=nuevos?'contenidos.3':'contenidos';
+  const c=docs.find(d=>d.id===idContenidos);
+  if(!c)throw new Error('No se encontró '+idContenidos+' para verificar la recuperación.');
+  X.contenidos=JSON.parse(c.data().v);
+  if(!Array.isArray(X.contenidos))throw new Error('Formato de contenidos no válido.');
   return {X,borr}}
 async function revisarVuelta3(ref){
   let v=null;try{v=await (await fetch('version.json?t='+Date.now(),{cache:'no-store'})).json()}catch(e){}
@@ -7900,11 +7905,12 @@ async function revisarVuelta3(ref){
     for(let i=0;i<ops.length;i+=300){const b=db.batch();ops.slice(i,i+300).forEach(f=>f(b));await b.commit()}
     /* verificar: se vuelve a leer el formato anterior y se compara */
     const q2=await dref.get({source:'server'});const desp=await v3Huella(v3Armar(q2.docs,false).X);
-    const mal=KS.filter(k=>antes[k].n!==desp[k].n||antes[k].h!==desp[k].h);
+    const secciones=Object.keys(antes);
+    const mal=secciones.filter(k=>antes[k].n!==desp[k].n||antes[k].h!==desp[k].h);
     if(mal.length)throw new Error('La verificación no coincide en: '+mal.join(', '));
     await dref.doc('formato').set({v:2,t:ts,por:uidU,vuelta:true},{merge:true});
     await dref.doc('formato.3').delete();
-    pantallaCompleta(`${marcaGrande()}<div class="acc-caja" style="text-align:center"><h1>Listo</h1><p>Se recuperaron todos los datos (${KS.length} secciones verificadas), incluido lo cargado después de la actualización.</p><button class="btn pri" onclick="location.reload()">Entrar</button></div>`)}
+    pantallaCompleta(`${marcaGrande()}<div class="acc-caja" style="text-align:center"><h1>Listo</h1><p>Se recuperaron todos los datos (${secciones.length} secciones verificadas), incluido lo cargado después de la actualización.</p><button class="btn pri" onclick="location.reload()">Entrar</button></div>`)}
   catch(e){console.warn(e);pantallaCompleta(`${marcaGrande()}<div class="acc-caja"><h1>No se pudo terminar</h1><p>${esc(errTxt(e))}</p><p class="sub">Los datos del formato nuevo siguen intactos. Tocá Reintentar.</p><button class="btn pri" onclick="location.reload()">Reintentar</button></div>`)}}
 
 /* ===================== S17_ACTUALIZACION · actualizar sin perder trabajo =====================
@@ -7913,7 +7919,7 @@ async function revisarVuelta3(ref){
    - Versión distinta pero compatible: aviso "Hay una versión nueva" y recarga cuando la persona quiera.
    - Versión vieja (menor que min, otro formato de datos, o bloqueo para mantenimiento):
      se espera a que termine de editar, se sube lo pendiente, se guarda un rescate en el dispositivo y se recarga. */
-const APP_VER='2026.11.28-v25',APP_FMT=2;
+const APP_VER='2026.11.30-v25b',APP_FMT=2;
 let ACT_BLOQ=false,ACT_AVISO=false;
 function claveRescate(){return 'mtk_rescate_'+(typeof CLUB!=='undefined'&&CLUB?CLUB:'local')}
 function guardarRescate(){try{if(typeof MODO==='undefined'||MODO!=='nube'||!CLUB||!S||!S.club)return;const d=copiaSinFotos();localStorage.setItem(claveRescate(),JSON.stringify({t:Date.now(),ver:APP_VER,fmt:APP_FMT,club:CLUB,uid:(USR&&USR.uid)||'',d}))}catch(e){console.warn('rescate',e)}}
@@ -7929,7 +7935,7 @@ async function revisarVersion(){if(ACT_BLOQ)return;let v;try{const r=await fetch
     b.innerHTML='Hay una versión nueva de Metodika <button style="background:#fff;color:#1F6FEB;border:0;border-radius:8px;padding:6px 10px;font-weight:700;cursor:pointer" id="avisoVerOk">Actualizar</button>';document.body.appendChild(b);
     document.getElementById('avisoVerOk').onclick=()=>recargaSegura(v)}}
 async function recargaSegura(v){
-  if(typeof MODAL_SUCIO!=='undefined'&&MODAL_SUCIO){try{aviso('Guardá o descartá lo que estás editando y después tocá Actualizar.')}catch(e){}return}
+  if(MODAL_SUCIO||pzSinGuardar()){try{aviso('Guardá o descartá lo que estás editando y después tocá Actualizar.')}catch(e){}return}
   capaAct('Guardando tus cambios antes de actualizar…',true);guardarRescate();
   let ok=true;try{if(typeof MODO!=='undefined'&&MODO==='nube')ok=await subirPendientes()}catch(e){ok=false}
   if(!ok){capaAct('No se pudieron subir tus últimos cambios (¿sin internet?). Quedaron guardados en este dispositivo. Probá de nuevo con conexión.',false);setTimeout(()=>{const c=document.getElementById('capaAct');if(c)c.remove()},8000);return}
@@ -7938,7 +7944,7 @@ async function recargaSegura(v){
 function irAVersion(v){const u=new URL(location.href);u.searchParams.set('act',(v&&v.ver)||Date.now());location.replace(u.toString())}
 async function bloquearPorVersion(v){ACT_BLOQ=true;
   const paso=async()=>{
-    if(typeof MODAL_SUCIO!=='undefined'&&MODAL_SUCIO){capaAct('Metodika se va a actualizar: guardá o descartá lo que estás editando para continuar.',false);return setTimeout(paso,1500)}
+    if(MODAL_SUCIO||pzSinGuardar()){capaAct('Metodika se va a actualizar: guardá o descartá lo que estás editando para continuar.',false);return setTimeout(paso,1500)}
     capaAct(v.msg||'Estamos actualizando Metodika. Guardando tus cambios…',true);guardarRescate();
     let ok=true;try{if(typeof MODO!=='undefined'&&MODO==='nube'&&typeof subirPendientes==='function')ok=await subirPendientes()}catch(e){ok=false}
     if(!ok){capaAct('Tus últimos cambios no se pudieron subir todavía (¿sin internet?). Están guardados en este dispositivo y se van a recuperar. No cierres Metodika.',true);return setTimeout(paso,10000)}
