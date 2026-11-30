@@ -7971,7 +7971,7 @@ function iniciarNube(){
   {const rp=qs.get('rpe');if(rp&&/^[a-z0-9]{10,40}$/.test(rp)){paginaRPE(rp);return}}
   {const jg=qs.get('jugadora');if(jg&&/^[a-z0-9]{10,40}$/.test(jg)){paginaJugadora(jg);return}}
   {const sm=qs.get('semana');if(sm&&/^[a-z0-9]{10,40}$/.test(sm)){paginaSemana(sm);return}}
-  try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
+  try{/* entorno S17: ?solomem=1 deja esta pestaña sin caché local, para probar dos cuentas a la vez */if(new URLSearchParams(location.search).has('solomem'))sessionStorage.setItem('mtk_solomem','1');if(sessionStorage.getItem('mtk_solomem')!=='1')db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
   window.addEventListener('offline',()=>estadoNube('offline'));window.addEventListener('online',()=>estadoNube('guardado'));
   pantallaCompleta(`${marcaGrande()}<p class="sub">Cargando…</p>`);
   let primera=true;
